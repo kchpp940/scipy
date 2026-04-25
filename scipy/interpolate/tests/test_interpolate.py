@@ -146,6 +146,22 @@ class TestInterp1D:
         assert_raises(ValueError, interp1d, self.x2, self.y210, kind='linear',
                       axis=0, fill_value=(0., [-1, -1]))  # above doesn't bc
 
+        # x must be strictly increasing (no duplicates, no local descents)
+        # Test with duplicate x values
+        x_with_duplicates = np.array([0, 1, 1, 2, 3])
+        y_corresponding = np.array([0, 1, 1, 4, 9])
+        assert_raises(ValueError, interp1d, x_with_duplicates, y_corresponding)
+
+        # Test with assume_sorted=True and non-monotonic x (local descent)
+        x_non_monotonic = np.array([0, 2, 1, 3])
+        y_corresponding = np.array([0, 4, 1, 9])
+        assert_raises(ValueError, interp1d, x_non_monotonic, y_corresponding,
+                      assume_sorted=True)
+
+        # Valid strictly increasing x should still work
+        interp1d(self.x10, self.y10)
+        interp1d(self.x2, self.y2)
+
     def test_init(self):
         # Check that the attributes are initialized appropriately by the
         # constructor.
@@ -180,10 +196,10 @@ class TestInterp1D:
                                       assume_sorted=False)
         assert_array_almost_equal(interp10_assume_kw(self.x10), self.y10)
 
-        interp10_assume_kw2 = interp1d(self.x10[::-1], self.y10[::-1],
-                                       assume_sorted=True)
         # Should raise an error for unsorted input if assume_sorted=True
-        assert_raises(ValueError, interp10_assume_kw2, self.x10)
+        # (now raises at construction time, not at call time)
+        assert_raises(ValueError, interp1d, self.x10[::-1], self.y10[::-1],
+                      assume_sorted=True)
 
         # Check that if y is a 2-D array, things are still consistent
         interp10_y_2d = interp1d(self.x10, self.y210)

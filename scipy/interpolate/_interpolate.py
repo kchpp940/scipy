@@ -330,6 +330,10 @@ class interp1d(_Interpolator1D):
         if y.ndim == 0:
             raise ValueError("the y array must have at least one dimension.")
 
+        dx = np.diff(x)
+        if np.any(dx <= 0):
+            raise ValueError("`x` must be strictly increasing sequence.")
+
         # Force-cast y to a floating-point type, if it's not yet one
         if not issubclass(y.dtype.type, np.inexact):
             y = y.astype(np.float64)
