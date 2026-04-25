@@ -63,7 +63,7 @@ def root_scalar(f, args=(), method=None, bracket=None,
                 fprime=None, fprime2=None,
                 x0=None, x1=None,
                 xtol=None, rtol=None, maxiter=None,
-                options=None, return_diagnostics=False):
+                options=None):
     """
     Find a root of a scalar function.
 
@@ -118,12 +118,6 @@ def root_scalar(f, args=(), method=None, bracket=None,
     options : dict, optional
         A dictionary of solver options. E.g., ``k``, see
         :obj:`show_options()` for details.
-    return_diagnostics : bool, optional
-        If True, the returned `RootResults` object will have a `diagnostics`
-        attribute containing additional information about the root finding
-        process. For bracket methods, this includes: method, converged,
-        iterations, function_calls, residual, bracket, f_bracket.
-        Default is False.
 
     Returns
     -------
@@ -287,12 +281,6 @@ def root_scalar(f, args=(), method=None, bracket=None,
             raise ValueError(f'Bracket needed for {method}')
 
         a, b = bracket[:2]
-        fa, fb = None, None
-        
-        if return_diagnostics:
-            fa = f(a, *args)
-            fb = f(b, *args)
-        
         try:
             r, sol = methodc(f, a, b, args=args, **kwargs)
         except ValueError as e:
@@ -307,17 +295,6 @@ def root_scalar(f, args=(), method=None, bracket=None,
                                            flag=str(e), method=method)
             else:
                 raise
-        
-        if return_diagnostics:
-            sol.diagnostics = {
-                'method': sol.method,
-                'converged': sol.converged,
-                'iterations': sol.iterations,
-                'function_calls': sol.function_calls,
-                'residual': f(sol.root, *args),
-                'bracket': (a, b),
-                'f_bracket': (fa, fb),
-            }
 
     elif meth in ['secant']:
         if x0 is None:
