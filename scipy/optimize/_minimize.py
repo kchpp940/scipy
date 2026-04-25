@@ -696,12 +696,14 @@ def minimize(fun, x0, args=(), method=None, jac=None, hess=None,
                       bounds=bounds, constraints=constraints,
                       callback=callback, **options)
 
-    bounds, constraints = _standardize_and_validate_bounds_constraints(
-        bounds, constraints, x0, meth
-    )
+    constraints = standardize_constraints(constraints, x0, meth)
 
     remove_vars = False
     if bounds is not None:
+        # convert to new-style bounds so we only have to consider one case
+        bounds = standardize_bounds(bounds, x0, 'new')
+        bounds = _validate_bounds(bounds, x0, meth)
+
         if meth in {"tnc", "slsqp", "l-bfgs-b"}:
             # These methods can't take the finite-difference derivatives they
             # need when a variable is fixed by the bounds. To avoid this issue,
@@ -1195,28 +1197,3 @@ def _optimize_result_for_equal_bounds(
         x=x0, fun=fun(x0, *args), success=success, message=message, nfev=1,
         njev=0, nhev=0,
     )
-
-
-def _standardize_and_validate_bounds_constraints(bounds, constraints, x0, meth):
-    """
-    Internal helper to standardize constraints and standardize+validate bounds.
-
-    This helper encapsulates only the format conversion and validation steps:
-    - Standardize constraints to the format required by the solver
-    - Convert bounds to 'new' style (Bounds object) for uniform handling
-    - Validate bounds (check upper >= lower, compatible length with x0)
-
-    It does NOT handle:
-    - Fixed variable detection and removal (lb == ub)
-    - Final conversion to method-specific bounds format
-
-    All existing functions (standardize_bounds, standardize_constraints,
-    _validate_bounds) retain their original semantics and are called internally.
-    """
-    constraints = standardize_constraints(constraints, x0, meth)
-
-    if bounds is not None:
-        bounds = standardize_bounds(bounds, x0, 'new')
-        bounds = _validate_bounds(bounds, x0, meth)
-
-    return bounds, constraints
