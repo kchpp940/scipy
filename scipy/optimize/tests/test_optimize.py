@@ -3601,3 +3601,123 @@ def test_multiprocessing_too_many_open_files_23080():
             _minimize_bfgs(rosen, x0, workers=p.map)
         del p
         del pool_obj
+
+
+class TestBoundsConstraintsPreprocessing:
+    """
+    Regression tests for bounds and constraints preprocessing in minimize.
+
+    These tests ensure that the preprocessing logic (standardize_bounds,
+    standardize_constraints, _validate_bounds) behaves consistently.
+    Tests are small, fast, and deterministic.
+    """
+
+    def test_bounds_old_to_new_format(self):
+        """Test old-style bounds [(min, max), ...] convert to Bounds class."""
+        from scipy.optimize._minimize import standardize_bounds
+
+        x0 = np.array([1.0, 2.0, 3.0])
+        old_bounds = [(0, 10), (None, 5), (-2, None)]
+
+        bounds = standardize_bounds(old_bounds, x0, 'trust-constr')
+        assert isinstance(bounds, Bounds)
+        assert_allclose(bounds.lb, [0.0, -np.inf, -2.0])
+        assert_allclose(bounds.ub, [10.0, 5.0, np.inf])
+
+    def test_bounds_new_to_old_format(self):
+        """Test Bounds class converts to old-style [(min, max), ...]."""
+        from scipy.optimize._minimize import standardize_bounds
+
+        x0 = np.array([1.0, 2.0, 3.0])
+        new_bounds = Bounds([0.0, -np.inf, -2.0], [10.0, 5.0, np.inf])
+
+        bounds = standardize_bounds(new_bounds, x0, 'slsqp')
+        assert isinstance(bounds, list)
+        assert bounds[0] == (0.0, 10.0)
+        assert bounds[1] == (None, 5.0)
+        assert bounds[2] == (-2.0, None)
+
+    def test_validate_bounds_ub_less_than_lb_raises(self):
+        """Test that ub < lb raises ValueError."""
+        from scipy.optimize._minimize import _validate_bounds
+
+        x0 = np.array([1.0, 2.0])
+        bad_bounds = Bounds([10, 0], [0, 10])
+
+        with pytest.raises(ValueError, match="upper bound is less than"):
+            _validate_bounds(bad_bounds, x0, 'slsqp')
+
+    def test_validate_bounds_incompatible_length_raises(self):
+        """Test that bounds with incompatible length raises ValueError."""
+        from scipy.optimize._minimize import _validate_bounds
+
+        x0 = np.array([1.0, 2.0, 3.0])
+        bad_bounds = Bounds([0, 0], [10, 10])
+
+        with pytest.raises(ValueError, match="number of bounds is not compatible"):
+            _validate_bounds(bad_bounds, x0, 'slsqp')
+
+    def test_slsqp_with_old_style_constraints(self):
+        """Test SLSQP with old-style dict constraints (no conversion needed)."""
+        def fun(x):
+            return (x[0] - 1)**2 + (x[1] - 2.5)**2
+
+        x0 = [2, 0]
+        bnds = ((0, None), (0, None))
+        cons = ({'type': 'ineq', 'fun': lambda x: x[0] - 2 * x[1] + 2},
+                {'type': 'ineq', 'fun': lambda x: -x[0] - 2 * x[1] + 6},
+                {'type': 'ineq', 'fun': lambda x: -x[0] + 2 * x[1] + 2})
+
+        result = optimize.minimize(fun, x0, method='slsqp',
+                                    bounds=bnds, constraints=cons)
+        assert result.success
+        assert_allclose(result.x, [1.4, 1.7], rtol=1e-4)
+
+    def test_trust_constr_with_new_style_constraints(self):
+        """Test trust-constr with new-style NonlinearConstraint."""
+        def fun(x):
+            return (x[0] - 1)**2 + (x[1] - 2.5)**2
+
+        x0 = [2, 0]
+        bnds = ((0, None), (0, None))
+        cons = [
+            NonlinearConstraint(lambda x: x[0] - 2 * x[1] + 2, 0, np.inf),
+            NonlinearConstraint(lambda x: -x[0] - 2 * x[1] + 6, 0, np.inf),
+            NonlinearConstraint(lambda x: -x[0] + 2 * x[1] + 2, 0, np.inf)
+        ]
+
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", "delta_grad == 0.0", UserWarning)
+            result = optimize.minimize(fun, x0, method='trust-constr',
+                                        bounds=bnds, constraints=cons)
+        assert result.success
+        assert_allclose(result.x, [1.4, 1.7], rtol=1e-4)
+
+    def test_fixed_variable_lb_equals_ub(self):
+        """Test fixed variable (lb == ub) path with SLSQP."""
+        def fun(x):
+            return (x[0] - 1)**2 + (x[1] - 2)**2
+
+        bounds = [(1, 1), (0, 10)]
+        x0 = [0, 0]
+
+        result = optimize.minimize(fun, x0, method='slsqp', bounds=bounds)
+
+        assert result.success
+        assert result.x[0] == 1.0
+        assert_allclose(result.x[1], 2.0, rtol=1e-5)
+
+    def test_all_variables_fixed_returns_early(self):
+        """Test all variables fixed (lb == ub) returns early with nfev=1."""
+        def fun(x):
+            return (x[0] - 1)**2 + (x[1] - 2)**2
+
+        bounds = [(1, 1), (2, 2)]
+        x0 = [0, 0]
+
+        result = optimize.minimize(fun, x0, method='slsqp', bounds=bounds)
+
+        assert result.success
+        assert_allclose(result.x, [1.0, 2.0])
+        assert result.nfev == 1
+        assert 'All independent variables were fixed' in result.message
